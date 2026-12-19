@@ -5,6 +5,7 @@ import { fetchMerchantBranchId } from '$lib/merchantBranch.server';
 import { fetchBranchCompanyId } from '$lib/companyInvestors.server';
 import { subscriptionWriteActionBlockedForRequest } from '$lib/subscription/server';
 import type { CustomerSearchResult } from '$lib/customers.server';
+import { normalizeCustomerLanguage } from '$lib/customerLanguages';
 
 const INSERT_CUSTOMER_MUTATION = `
   mutation InsertCustomer(
@@ -12,6 +13,7 @@ const INSERT_CUSTOMER_MUTATION = `
     $last_name: String!
     $phone_number: String!
     $address: String!
+    $preferred_language: String!
   ) {
     insert_customers_one(
       object: {
@@ -19,6 +21,7 @@ const INSERT_CUSTOMER_MUTATION = `
         last_name: $last_name
         phone_number: $phone_number
         address: $address
+        preferred_language: $preferred_language
       }
     ) {
       id
@@ -26,6 +29,7 @@ const INSERT_CUSTOMER_MUTATION = `
       last_name
       phone_number
       address
+      preferred_language
     }
   }
 `;
@@ -84,6 +88,7 @@ export const POST: RequestHandler = async ({ request }) => {
     last_name?: unknown;
     address?: unknown;
     phone_number?: unknown;
+    preferred_language?: unknown;
   };
   try {
     body = await request.json();
@@ -95,6 +100,7 @@ export const POST: RequestHandler = async ({ request }) => {
   const lastName = typeof body.last_name === 'string' ? body.last_name.trim() : '';
   const address = typeof body.address === 'string' ? body.address.trim() : '';
   const phone = typeof body.phone_number === 'string' ? body.phone_number.trim() : '';
+  const preferredLanguage = normalizeCustomerLanguage(body.preferred_language);
 
   if (!firstName || !lastName) {
     return json({ error: 'First and last name are required' }, 400);
@@ -127,6 +133,7 @@ export const POST: RequestHandler = async ({ request }) => {
       last_name: lastName,
       phone_number: phone,
       address,
+      preferred_language: preferredLanguage,
     });
 
     const created = ins.insert_customers_one;

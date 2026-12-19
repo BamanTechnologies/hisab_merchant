@@ -22,6 +22,7 @@ export type CustomerSearchResult = {
   last_name?: string | null;
   phone_number?: string | null;
   address?: string | null;
+  preferred_language?: string | null;
 };
 
 const FETCH_COMPANY_CUSTOMER_IDS_QUERY = `

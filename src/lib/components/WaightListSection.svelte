@@ -5,6 +5,10 @@
   import { showToast } from "$lib/toast";
   import SearchSelect from "$lib/components/ui/search-select/search-select.svelte";
   import { buildProductLabel } from "$lib/inventory/productLabel";
+  import {
+    CUSTOMER_LANGUAGE_OPTIONS,
+    DEFAULT_CUSTOMER_LANGUAGE,
+  } from "$lib/customerLanguages";
 
   type WaightListItem = {
     id: string;
@@ -38,6 +42,7 @@
     last_name?: string | null;
     phone_number?: string | null;
     address?: string | null;
+    preferred_language?: string | null;
   };
 
   type Props = {
@@ -82,6 +87,7 @@
   let newLastName = $state("");
   let newAddress = $state("");
   let newPhone = $state("");
+  let newPreferredLanguage = $state<string>(DEFAULT_CUSTOMER_LANGUAGE);
   let customerSubmitting = $state(false);
   let customerError = $state("");
 
@@ -258,6 +264,7 @@
     newLastName = "";
     newAddress = "";
     newPhone = "";
+    newPreferredLanguage = DEFAULT_CUSTOMER_LANGUAGE;
     customerError = "";
     showCustomerModal = true;
   }
@@ -286,6 +293,7 @@
           last_name: newLastName.trim(),
           address: newAddress.trim(),
           phone_number: newPhone.trim(),
+          preferred_language: newPreferredLanguage,
         }),
       });
 
@@ -780,6 +788,17 @@
             required
             disabled={customerSubmitting}
           />
+        </label>
+        <label class="full-row">
+          <span>Preferred language</span>
+          <select
+            bind:value={newPreferredLanguage}
+            disabled={customerSubmitting}
+          >
+            {#each CUSTOMER_LANGUAGE_OPTIONS as option}
+              <option value={option.value}>{option.label}</option>
+            {/each}
+          </select>
         </label>
       </div>
     </div>
