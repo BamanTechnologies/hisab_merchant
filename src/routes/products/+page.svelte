@@ -476,6 +476,8 @@
       Company product catalog. Click a row to view stock movements.
     </p>
   </div>
+  <div class="flex items-center gap-2">
+  <a href="/products/types" class={mc.tableBtn}>Product types</a>
   <button
     type="button"
     class={mc.primaryBtn}
@@ -485,6 +487,7 @@
   >
     Create Product
   </button>
+  </div>
 </section>
 
 <div
