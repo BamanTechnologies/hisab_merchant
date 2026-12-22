@@ -25,6 +25,10 @@
   import { Trash2, ArchiveRestore } from "@lucide/svelte";
   import SearchSelect from "$lib/components/ui/search-select/search-select.svelte";
   import type { PageData } from "./$types";
+  import {
+    CUSTOMER_LANGUAGE_OPTIONS,
+    DEFAULT_CUSTOMER_LANGUAGE,
+  } from "$lib/customerLanguages";
 
   type CustomerRow = {
     id: string;
@@ -33,6 +37,7 @@
     phone?: string | null;
     phone_number?: string | null;
     address?: string | null;
+    preferred_language?: string | null;
   };
 
   type ProductTypeRow = {
@@ -171,6 +176,7 @@
   let newLastName = $state("");
   let newAddress = $state("");
   let newPhone = $state("");
+  let newPreferredLanguage = $state<string>(DEFAULT_CUSTOMER_LANGUAGE);
   let addCustomerSubmitting = $state(false);
   let addCustomerError = $state("");
 
@@ -481,6 +487,7 @@
     newLastName = "";
     newAddress = "";
     newPhone = "";
+    newPreferredLanguage = DEFAULT_CUSTOMER_LANGUAGE;
     addCustomerError = "";
     showAddCustomerModal = true;
   }
@@ -500,6 +507,7 @@
       fd.append("last_name", newLastName);
       fd.append("address", newAddress);
       fd.append("phone_number", newPhone);
+      fd.append("preferred_language", newPreferredLanguage);
 
       const response = await fetch("?/createCustomer", {
         method: "POST",
@@ -1357,6 +1365,17 @@
             required
             disabled={addCustomerSubmitting}
           />
+        </label>
+        <label class="full-row">
+          <span>Preferred language</span>
+          <select
+            bind:value={newPreferredLanguage}
+            disabled={addCustomerSubmitting}
+          >
+            {#each CUSTOMER_LANGUAGE_OPTIONS as option}
+              <option value={option.value}>{option.label}</option>
+            {/each}
+          </select>
         </label>
       </div>
     </div>

@@ -32,7 +32,8 @@
 	} from "@lucide/svelte";
 	import { cn } from "$lib/utils.js";
 	import { _ } from "svelte-i18n";
-	import { setLocale, localeAbbr, locale } from "$lib/i18n/index.js";
+	import { localeAbbr, locale } from "$lib/i18n/index.js";
+	import { updateLocale, resetLanguageSync, syncLocaleWithAccount } from "$lib/i18n/sync";
 	import { showToast } from "$lib/toast";
 	import { isTokenExpired } from "$lib/auth";
 	import { ensurePushNotifications } from "$lib/notification/push-notification";
@@ -108,6 +109,15 @@
 			return;
 		}
 		isAuthenticated = serverOk || !!localStorage.getItem("authToken");
+	});
+
+	$effect(() => {
+		if (!browser) return;
+		if (!isAuthenticated) {
+			resetLanguageSync();
+			return;
+		}
+		void syncLocaleWithAccount();
 	});
 
 	// Register the Firebase device token (and attach message listeners) as soon as
@@ -355,7 +365,7 @@
 								<button
 									type="button"
 									class="w-full text-left px-4 py-2.5 text-sm transition-colors hover:bg-gray-50 dark:hover:bg-white/5 {$locale === opt.value ? 'text-[#4DA0E6] font-medium' : 'text-gray-700 dark:text-gray-300'}"
-									onclick={() => { setLocale(opt.value); showLanguageDropdown = false; }}
+									onclick={() => { updateLocale(opt.value); showLanguageDropdown = false; }}
 								>
 									<span class="mr-2 font-mono text-xs text-gray-400">{opt.abbr}</span>{opt.label}
 								</button>

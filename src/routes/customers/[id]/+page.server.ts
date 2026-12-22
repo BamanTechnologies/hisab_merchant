@@ -32,6 +32,7 @@ const FETCH_CUSTOMER_BY_PK_QUERY = `
       last_name
       phone_number
       address
+      preferred_language
       created_at
     }
   }
@@ -594,6 +595,7 @@ export const load: PageServerLoad = async ({ params, request, parent }) => {
       last_name: c.last_name != null ? String(c.last_name) : null,
       phone_number: c.phone_number != null ? String(c.phone_number) : null,
       address: c.address != null ? String(c.address) : null,
+      preferred_language: c.preferred_language != null ? String(c.preferred_language) : null,
       created_at: c.created_at != null ? String(c.created_at) : null,
     },
     orders,

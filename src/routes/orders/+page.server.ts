@@ -23,6 +23,7 @@ import {
 import { buildStockLabel } from "$lib/stockLabel";
 import { subscriptionWriteActionBlockedForRequest } from "$lib/subscription/server";
 import { setOrderSoftDeleted } from "$lib/inventory/orders.server";
+import { normalizeCustomerLanguage } from "$lib/customerLanguages";
 
 const FETCH_BRANCH_BY_PK_QUERY = `
   query OrdersBranchByPk($id: uuid!) {
@@ -327,6 +328,7 @@ const INSERT_CUSTOMER_MUTATION = `
     $last_name: String!
     $phone_number: String!
     $address: String!
+    $preferred_language: String!
   ) {
     insert_customers_one(
       object: {
@@ -334,6 +336,7 @@ const INSERT_CUSTOMER_MUTATION = `
         last_name: $last_name
         phone_number: $phone_number
         address: $address
+        preferred_language: $preferred_language
       }
     ) {
       id
@@ -341,6 +344,7 @@ const INSERT_CUSTOMER_MUTATION = `
       last_name
       phone_number
       address
+      preferred_language
     }
   }
 `;
@@ -397,6 +401,7 @@ type CustomerRecord = {
   last_name?: string | null;
   phone?: string | null;
   address?: string | null;
+  preferred_language?: string | null;
   /** Alias for UI that still expects `phone_number` */
   phone_number?: string | null;
 };
@@ -1332,6 +1337,9 @@ export const actions: Actions = {
     const last_name = String(formData.get("last_name") ?? "").trim();
     const address = String(formData.get("address") ?? "").trim();
     const phone = String(formData.get("phone_number") ?? "").trim();
+    const preferredLanguage = normalizeCustomerLanguage(
+      formData.get("preferred_language"),
+    );
 
     if (!first_name || !last_name) {
       return { success: false, message: "First and last name are required" };
@@ -1373,6 +1381,7 @@ export const actions: Actions = {
         last_name,
         phone_number: phone,
         address: address || "",
+        preferred_language: preferredLanguage,
       });
 
       const created = ins.insert_customers_one;

@@ -17,6 +17,7 @@ import { resolveUniqueBatchNumber } from "$lib/inventory/batchNumber";
 import { resolveReceiveExpiryDate } from "$lib/inventory/companyStockFields";
 import { normalizeProductTypeName } from "$lib/inventory/parseForm";
 import { setStockSoftDeleted } from "$lib/inventory/products.server";
+import { dedupeByName } from "$lib/inventory/productTypes.server";
 
 const FETCH_COMPANY_NAME_QUERY = `
   query CompanyNameForStocks($id: uuid!) {
@@ -218,8 +219,9 @@ async function gql<T>(
 
 const FETCH_PRODUCT_TYPES_QUERY = `
   query StockProductTypes($merchantId: uuid!) {
+    # Every type in the merchant's company (any merchant may have added it).
     product_types(
-      where: { merchant_id: { _eq: $merchantId } }
+      where: { merchant: { branchByBranch: { companyByCompany: { branches: { merchants: { id: { _eq: $merchantId } } } } } } }
       order_by: [{ name: asc }]
     ) {
       id
@@ -235,7 +237,7 @@ async function fetchProductTypes(merchantId: string | null) {
       FETCH_PRODUCT_TYPES_QUERY,
       { merchantId },
     );
-    return data.product_types ?? [];
+    return dedupeByName(data.product_types ?? []);
   } catch {
     return [];
   }
