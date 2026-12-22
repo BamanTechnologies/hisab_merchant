@@ -10,6 +10,7 @@
   import WaightListSection from "$lib/components/WaightListSection.svelte";
   import type { PageData } from "./$types";
   import type { CustomerDetailOrder } from "./+page.server";
+  import { customerLanguageLabel } from "$lib/customerLanguages";
 
   let { data }: { data: PageData } = $props();
   const payments = data.payments as Array<{
@@ -310,6 +311,9 @@
     {#if data.customer.address}
       <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">{data.customer.address}</p>
     {/if}
+    <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
+      Preferred language: {customerLanguageLabel(data.customer.preferred_language)}
+    </p>
   </div>
   <button type="button" class={mc.primaryBtn} onclick={() => (showSmsModal = true)}>
     Send SMS message

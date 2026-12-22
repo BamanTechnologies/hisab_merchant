@@ -11,6 +11,7 @@ const PROFILE_QUERY = `
       email
       phone
       profile_picture
+      preferred_language
       telegram_chat_id
       telegram_user_name
       connect_telegram_url
@@ -52,7 +53,9 @@ const UPDATE_PROFILE_MUTATION = `
   }
 `;
 
-type Action = "profile" | "connect-telegram" | "disconnect-telegram";
+type Action = "profile" | "update-language" | "connect-telegram" | "disconnect-telegram";
+
+const ACCOUNT_LANGUAGES = new Set(["en", "am", "om", "ti"]);
 
 const json = (data: unknown, status = 200) =>
   new Response(JSON.stringify(data), {
@@ -70,7 +73,7 @@ export const POST: RequestHandler = async ({ request }) => {
     return json({ error: "Unauthorized" }, 401);
   }
 
-  let body: { action?: Action } = {};
+  let body: { action?: Action; language?: unknown } = {};
   try {
     body = await request.json();
   } catch {
@@ -101,7 +104,17 @@ export const POST: RequestHandler = async ({ request }) => {
   try {
     let data: unknown;
 
-    if (action === "connect-telegram") {
+    if (action === "update-language") {
+      if (!userId) return json({ error: "Unauthorized" }, 401);
+      const language = typeof body.language === "string" ? body.language : "";
+      if (!ACCOUNT_LANGUAGES.has(language)) {
+        return json({ error: "Unsupported language" }, 400);
+      }
+      data = await graphqlFetch(UPDATE_PROFILE_MUTATION, {
+        id: userId,
+        object: { preferred_language: language },
+      });
+    } else if (action === "connect-telegram") {
       if (!userId) return json({ error: "Unauthorized" }, 401);
       data = await graphqlFetch(CONNECT_TELEGRAM_MUTATION);
     } else if (action === "disconnect-telegram") {

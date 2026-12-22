@@ -21,6 +21,7 @@ import {
 } from "$lib/inventory/parseForm";
 import { subscriptionWriteActionBlockedForRequest } from "$lib/subscription/server";
 import { setProductSoftDeleted } from "$lib/inventory/products.server";
+import { dedupeByName } from "$lib/inventory/productTypes.server";
 
 const FETCH_PRODUCTS_QUERY = `
   query CompanyProducts($filter: products_bool_exp, $order: [products_order_by!], $limit: Int, $offset: Int, $branchId: uuid!) {
@@ -70,8 +71,9 @@ const FETCH_PRODUCTS_QUERY = `
 
 const FETCH_PRODUCT_TYPES_QUERY = `
   query ProductTypesForCatalog($merchantId: uuid!) {
+    # Every type in the merchant's company (any merchant may have added it).
     product_types(
-      where: { merchant_id: { _eq: $merchantId } }
+      where: { merchant: { branchByBranch: { companyByCompany: { branches: { merchants: { id: { _eq: $merchantId } } } } } } }
       order_by: [{ name: asc }, { created_at: asc }]
     ) {
       id
@@ -184,7 +186,7 @@ async function fetchProductTypes(merchantId: string | null) {
       FETCH_PRODUCT_TYPES_QUERY,
       { merchantId },
     );
-    return data.product_types ?? [];
+    return dedupeByName((data.product_types ?? []) as { name?: string | null }[]);
   } catch {
     return [];
   }

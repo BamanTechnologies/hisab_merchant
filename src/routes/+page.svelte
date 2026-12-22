@@ -7,7 +7,8 @@
   import { onMount } from "svelte";
   import { fade } from "svelte/transition";
   import { _ } from "svelte-i18n";
-  import { setLocale, localeAbbr, locale } from "$lib/i18n/index.js";
+  import { localeAbbr, locale } from "$lib/i18n/index.js";
+  import { updateLocale } from "$lib/i18n/sync";
   import heroBackground from "$lib/assets/landing/hero-background.png";
   import browserScreenshot from "$lib/assets/landing/browser-screenshot.png";
   import businessOne from "../assets/landing/business_one.png";
@@ -133,7 +134,7 @@
                   <button
                     type="button"
                     class="w-full text-left px-4 py-2.5 text-sm transition-colors hover:bg-muted {$locale === opt.value ? 'text-info font-medium' : 'text-foreground'}"
-                    onclick={() => { setLocale(opt.value); showLangDropdown = false; }}
+                    onclick={() => { updateLocale(opt.value); showLangDropdown = false; }}
                   >
                     <span class="mr-2 font-mono text-xs text-muted-foreground">{opt.abbr}</span>{opt.label}
                   </button>
@@ -178,7 +179,7 @@
               <button
                 type="button"
                 class="flex-1 rounded-lg border py-2 text-xs font-semibold transition-colors {$locale === opt.value ? 'border-info bg-info/10 text-info' : 'border-border text-foreground hover:bg-muted'}"
-                onclick={() => { setLocale(opt.value); }}
+                onclick={() => { updateLocale(opt.value); }}
               >
                 {opt.abbr}
               </button>

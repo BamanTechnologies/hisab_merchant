@@ -3,7 +3,7 @@ import { config, getGraphQLHeaders } from "$lib/config";
 const FETCH_PRODUCT_TYPES_QUERY = `
   query ProductTypes($merchantId: uuid!) {
     product_types(
-      where: { merchant_id: { _eq: $merchantId } }
+      where: { merchant: { branchByBranch: { companyByCompany: { branches: { merchants: { id: { _eq: $merchantId } } } } } } }
       order_by: [{ name: asc }]
     ) {
       id
@@ -18,8 +18,9 @@ export type ProductTypeRow = {
 };
 
 /**
- * Product types configured for a merchant, ordered by name. Shared so every
- * page offering a type filter stays in sync with the backend catalogue.
+ * Product types of the merchant's company (added by any of its merchants, or by an investor or admin
+ * for one of them), ordered by name, one per name. Shared so every page offering a type filter stays
+ * in sync with the backend catalogue.
  */
 export async function fetchProductTypes(
   merchantId: string | null,
@@ -45,8 +46,19 @@ export async function fetchProductTypes(
       throw new Error(`GraphQL errors: ${JSON.stringify(result.errors)}`);
     }
 
-    return result.data.product_types ?? [];
+    return dedupeByName(result.data.product_types ?? []);
   } catch {
     return [];
   }
+}
+
+/** Two merchants of a company may both have added "Glass"; offer it once. */
+export function dedupeByName<T extends { name?: string | null }>(rows: T[]): T[] {
+  const seen = new Set<string>();
+  return rows.filter((row) => {
+    const key = (row.name ?? "").trim().toLowerCase();
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }

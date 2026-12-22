@@ -14,6 +14,7 @@ import {
   FETCH_PRODUCTS_FOR_TRANSFER_QUERY,
   planTransfer,
 } from "$lib/inventory/stockTransfers.server";
+import { dedupeByName } from "$lib/inventory/productTypes.server";
 
 const FETCH_STOCK_BY_PK_QUERY = `
   query GetStockByPk($id: uuid!) {
@@ -110,8 +111,9 @@ const FETCH_BRANCHES_SAME_COMPANY_QUERY = `
 
 const FETCH_PRODUCT_TYPES_QUERY = `
   query StockProductTypes($merchantId: uuid!) {
+    # Every type in the merchant's company (any merchant may have added it).
     product_types(
-      where: { merchant_id: { _eq: $merchantId } }
+      where: { merchant: { branchByBranch: { companyByCompany: { branches: { merchants: { id: { _eq: $merchantId } } } } } } }
       order_by: [{ name: asc }, { created_at: asc }]
     ) {
       id
@@ -156,7 +158,7 @@ async function fetchProductTypes(merchantId: string | null) {
     if (!response.ok) return [];
     const result = await response.json();
     if (result.errors) return [];
-    return result.data.product_types ?? [];
+    return dedupeByName(result.data.product_types ?? []);
   } catch {
     return [];
   }
