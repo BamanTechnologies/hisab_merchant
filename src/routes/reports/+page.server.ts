@@ -7,7 +7,7 @@ import {
 } from "$lib/companyInvestors.server";
 import { config, getGraphQLHeaders } from "$lib/config";
 import { soldUnitPriceForReportOrder } from "$lib/reportSoldPrice";
-import { buildStockLabel } from "$lib/stockLabel";
+import { stockProductName, type NamedStockInput } from "$lib/stockLabel";
 import { subscriptionWriteActionBlockedForRequest } from "$lib/subscription/server";
 import { PDF_MERCHANT_FIELDS } from "$lib/pdf/kit";
 
@@ -28,10 +28,11 @@ const FETCH_REPORTS_QUERY = `
   }
 `;
 
-// GraphQL query to generate investor report
-const GENERATE_INVESTOR_REPORT_QUERY = `
-  query GenerateInvestorReport($merchant_id: uuid!, $investor_phone: String!, $investor_id: uuid!) {
-    stocks: stock(where: {_and: [{created_by: {_eq: $merchant_id}}, {investors: {_contains: [$investor_id]}}, {is_deleted: {_eq: false}}]}) {
+/**
+ * Stock columns the report needs: legacy label columns (type, attributes, …) for rows without a
+ * product, plus the linked product's name and type for rows from the product flow.
+ */
+const REPORT_STOCK_FIELDS = `
       id
       product_type
       attributes
@@ -44,6 +45,33 @@ const GENERATE_INVESTOR_REPORT_QUERY = `
       quantity
       selling_price
       factor
+      productTypeByProductType {
+        name
+      }
+      product {
+        name
+        factor
+        attributes
+        product_type {
+          name
+        }
+      }
+`;
+
+// GraphQL query to generate investor report. Stocks are the investor's stock the merchant added or
+// that sits at the merchant's branch (other merchants of the branch receive stock too).
+const GENERATE_INVESTOR_REPORT_QUERY = `
+  query GenerateInvestorReport($merchant_id: uuid!, $branch_id: uuid!, $investor_phone: String!, $investor_id: uuid!) {
+    stocks: stock(
+      where: {
+        _and: [
+          { _or: [{ created_by: { _eq: $merchant_id } }, { branch: { _eq: $branch_id } }] }
+          { investors: { _contains: [$investor_id] } }
+          { is_deleted: { _eq: false } }
+        ]
+      }
+    ) {
+${REPORT_STOCK_FIELDS}
     }
     orders: orders_since_last_report(
       where: {
@@ -114,6 +142,14 @@ const FETCH_ORDER_ITEMS_BY_ORDER_IDS_QUERY = `
       quantity
       line_total
       unit_price
+      product {
+        name
+        investors
+      }
+      stock {
+${REPORT_STOCK_FIELDS}
+        investors
+      }
     }
   }
 `;
@@ -314,8 +350,11 @@ async function generateInvestorReport(
   investorPhone: string,
   merchantId: string,
 ) {
+  const branchId = await fetchMerchantBranchId(merchantId);
   const variables = {
     merchant_id: merchantId, // Use the authenticated user ID
+    // Placeholder keeps the variable non-null when the merchant has no branch (matches no stock).
+    branch_id: branchId ?? "00000000-0000-0000-0000-000000000000",
     investor_id: investorId,
     investor_phone: investorPhone,
   };
@@ -480,27 +519,74 @@ async function generateInvestorReport(
       .filter((id) => id.length > 0),
   );
 
+  const hasInvestor = (v: unknown) => Array.isArray(v) && v.includes(investorId);
+  const asRecord = (v: unknown) =>
+    v && typeof v === "object" ? (v as Record<string, unknown>) : null;
+
+  // Product name of every stock sold in these orders, so a line (or an order header row) gets a
+  // readable name even when its stock is not in the investor's stock list.
+  const lineStockNameById = new Map<string, string>();
+  // The stock each line sold (with its product), carried on the order row so the backend's SMS can
+  // name it and use its factor even when it isn't in the investor's stock list.
+  const lineStockById = new Map<string, Record<string, unknown>>();
+  for (const items of itemsByOrderId.values()) {
+    for (const it of items) {
+      const sid = typeof it.stock_id === "string" ? it.stock_id : "";
+      const stock = asRecord(it.stock);
+      const productName = String(asRecord(it.product)?.name ?? "").trim();
+      if (sid && stock && !lineStockById.has(sid)) {
+        const { investors: _investors, ...stockFields } = stock;
+        const product = asRecord(stockFields.product);
+        lineStockById.set(sid, {
+          ...stockFields,
+          // A line can name its product even when the stock row doesn't link one.
+          product: product ?? (productName ? { name: productName } : null),
+        });
+      }
+      if (!sid || lineStockNameById.has(sid) || (!stock && !productName)) continue;
+      lineStockNameById.set(
+        sid,
+        productName || stockProductName(stock as NamedStockInput),
+      );
+    }
+  }
+
   const expandedOrders: Record<string, unknown>[] = [];
   for (const order of orders) {
     const oid = typeof order.id === "string" ? order.id : "";
     const orderItems = (itemsByOrderId.get(oid) ?? []).filter((it) => {
       const sid = typeof it.stock_id === "string" ? it.stock_id : "";
+      if (!sid) return false;
+      if (investorStockIds.size === 0 || investorStockIds.has(sid)) return true;
+      // The stock may be outside the stock list (e.g. received by a merchant of another branch);
+      // the line still belongs to this investor when its stock or product lists them.
       return (
-        sid.length > 0 &&
-        (investorStockIds.size === 0 || investorStockIds.has(sid))
+        hasInvestor(asRecord(it.stock)?.investors) ||
+        hasInvestor(asRecord(it.product)?.investors)
       );
     });
     if (orderItems.length === 0) {
-      expandedOrders.push(order);
+      const sid = typeof order.stock_id === "string" ? order.stock_id : "";
+      const stockName = lineStockNameById.get(sid);
+      const lineStock = lineStockById.get(sid);
+      expandedOrders.push({
+        ...order,
+        ...(stockName ? { stock_name: stockName } : {}),
+        ...(lineStock ? { stock: lineStock } : {}),
+      });
       continue;
     }
     for (const item of orderItems) {
+      const sid = typeof item.stock_id === "string" ? item.stock_id : "";
+      const stockName = lineStockNameById.get(sid);
       expandedOrders.push({
         ...order,
         stock_id: item.stock_id,
         order_quantity: item.quantity,
         total_amount: item.line_total,
         unit_price: item.unit_price,
+        ...(stockName ? { stock_name: stockName } : {}),
+        ...(lineStockById.has(sid) ? { stock: lineStockById.get(sid) } : {}),
       });
     }
   }
@@ -509,6 +595,17 @@ async function generateInvestorReport(
     ...filteredReportData,
     investor_id: investorId,
     orders: expandedOrders,
+    // The total of the lines listed (an order can also hold other investors' stock).
+    orders_aggregate: {
+      aggregate: {
+        sum: {
+          total_amount: expandedOrders.reduce(
+            (sum, o) => sum + toReportNumber(o.total_amount),
+            0,
+          ),
+        },
+      },
+    },
   };
 }
 
@@ -520,11 +617,13 @@ function withComputedSoldPrice(
     (s): s is Record<string, unknown> => s != null && typeof s === "object",
   );
   const stockLabelById = new Map<string, string>();
-  for (const s of stocks) {
+  const namedStocks = stocks.map((s) => {
+    const productName = stockProductName(s as NamedStockInput);
     const sid = typeof s.id === "string" ? s.id : "";
-    if (!sid) continue;
-    stockLabelById.set(sid, buildStockLabel(s));
-  }
+    if (sid) stockLabelById.set(sid, productName);
+    // Kept on the row so the SMS payload and the saved report (PDF) carry the same name.
+    return { ...s, product_name: productName };
+  });
 
   const ordersRaw = Array.isArray(reportData.orders) ? reportData.orders : [];
   const orders = ordersRaw.map((row) => {
@@ -543,10 +642,15 @@ function withComputedSoldPrice(
           ? directUnitPrice.toFixed(2)
           : soldUnitPriceForReportOrder(rec, stocks),
       stock_name:
-        stockLabelById.get(sid) ?? (sid ? sid.slice(0, 8) + "…" : "—"),
+        stockLabelById.get(sid) ??
+        (typeof rec.stock_name === "string" && rec.stock_name.trim()
+          ? rec.stock_name
+          : sid
+            ? sid.slice(0, 8) + "…"
+            : "—"),
     };
   });
-  return { ...reportData, orders };
+  return { ...reportData, stocks: namedStocks, orders };
 }
 
 // Function to send report via SMS

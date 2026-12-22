@@ -79,3 +79,40 @@ export function buildStockLabel(stock: StockLabelInput): string {
   const descriptor = buildStockDescriptor(stock);
   return `${descriptor} (${typeSuffix})`.trim();
 }
+
+/** Stock row with the relationships that carry its type and catalogue name. */
+export type NamedStockInput = StockLabelInput & {
+  product?: {
+    name?: string | null;
+    product_type?: { name?: string | null } | null;
+  } | null;
+  productTypeByProductType?: { name?: string | null } | null;
+};
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Type name of a stock row; `product_type` may hold a uuid reference, which is never shown. */
+export function stockTypeKey(stock: NamedStockInput): string {
+  const candidates = [
+    stock.type,
+    stock.product?.product_type?.name,
+    stock.productTypeByProductType?.name,
+    stock.product_type,
+  ];
+  for (const raw of candidates) {
+    const t = String(raw ?? "").trim();
+    if (t && !UUID_RE.test(t)) return t.toLowerCase();
+  }
+  return "";
+}
+
+/**
+ * Product name of a stock row: the linked product's name, else (legacy rows without product_id) the
+ * label built from its type and attributes.
+ */
+export function stockProductName(stock: NamedStockInput): string {
+  const name = String(stock.product?.name ?? "").trim();
+  if (name) return name;
+  const type = stockTypeKey(stock) || null;
+  return buildStockLabel({ ...stock, type, product_type: type });
+}

@@ -6,8 +6,9 @@
   import type { PageData } from "./$types";
   import { soldUnitPriceForReportOrder } from "$lib/reportSoldPrice";
   import {
-    buildStockLabel,
     formatCoffeeCapacityWithUnit,
+    stockProductName,
+    stockTypeKey,
   } from "$lib/stockLabel";
   import TableLoading from "$lib/components/TableLoading.svelte";
   import TablePagination from "$lib/components/TablePagination.svelte";
@@ -54,6 +55,15 @@
       quantity: number;
       selling_price: string;
       factor?: number | string | null;
+      /** Set by the server: linked product's name, else the legacy label. */
+      product_name?: string;
+      product?: {
+        name?: string | null;
+        factor?: number | string | null;
+        attributes?: Record<string, unknown> | null;
+        product_type?: { name?: string | null } | null;
+      } | null;
+      productTypeByProductType?: { name?: string | null } | null;
     }>;
     orders: Array<{
       id: string;
@@ -203,11 +213,18 @@
     return String(v);
   }
 
-  /** Hasura / JSON may return `attributes` as object or stringified JSON. */
+  /** Stock attributes over its product's (rows from the product flow keep them on the product). */
   function reportStockAttributes(
     stock: ReportData["stocks"][number],
   ): Record<string, unknown> {
-    const raw = stock.attributes;
+    return {
+      ...parseReportAttributes(stock.product?.attributes),
+      ...parseReportAttributes(stock.attributes),
+    };
+  }
+
+  /** Hasura / JSON may return `attributes` as object or stringified JSON. */
+  function parseReportAttributes(raw: unknown): Record<string, unknown> {
     if (raw == null) return {};
     if (typeof raw === "string") {
       try {
@@ -225,15 +242,6 @@
     return {};
   }
 
-  function reportStockTypeKey(s: {
-    type?: string | null;
-    product_type?: string | null;
-  }) {
-    return String(s.type ?? s.product_type ?? "")
-      .trim()
-      .toLowerCase();
-  }
-
   /** Model #: legacy column first, then JSONB `attributes.model_number` when needed. */
   function reportStockModelCell(stock: ReportData["stocks"][number]) {
     const top = stock.model_number != null ? String(stock.model_number).trim() : "";
@@ -244,11 +252,12 @@
     return reportDash(m || null);
   }
 
-  /** Name: `attributes.name` when present (e.g. coffee_tools); future types can use alongside model #. */
+  /** Name: the linked product's name, else the label built from type + attributes. */
   function reportStockNameCell(stock: ReportData["stocks"][number]) {
-    const attrs = reportStockAttributes(stock);
-    const n = attrs.name != null ? String(attrs.name).trim() : "";
-    return reportDash(n || null);
+    return (
+      stock.product_name ||
+      stockProductName({ ...stock, attributes: reportStockAttributes(stock) })
+    );
   }
 
   /** Align with `buildStockLabel`: JSONB first, then legacy columns (glass etc.). */
@@ -278,7 +287,7 @@
   function reportStockFactorCell(stock: ReportData["stocks"][number]) {
     const attrs = reportStockAttributes(stock);
     const fromAttr = attrs.factor;
-    const fromCol = stock.factor;
+    const fromCol = stock.factor ?? stock.product?.factor;
     const pick =
       fromAttr != null && String(fromAttr).trim() !== ""
         ? fromAttr
@@ -289,7 +298,7 @@
   }
 
   function reportStockThicknessCell(stock: ReportData["stocks"][number]) {
-    if (reportStockTypeKey(stock) === "coffee_tools") {
+    if (stockTypeKey(stock) === "coffee_tools") {
       const cap = formatCoffeeCapacityWithUnit(reportStockAttributes(stock));
       return cap.trim() !== "" ? cap : "—";
     }
@@ -313,13 +322,7 @@
   const reportStockNameByStockId = $derived.by(() => {
     const map = new Map<string, string>();
     for (const s of generatedReportData?.stocks ?? []) {
-      map.set(
-        s.id,
-        buildStockLabel({
-          ...s,
-          attributes: reportStockAttributes(s),
-        }),
-      );
+      map.set(s.id, reportStockNameCell(s));
     }
     return map;
   });
@@ -874,9 +877,9 @@
                 <thead>
                   <tr>
                     <th class="col-num">#</th>
+                    <th>{$_('name')}</th>
                     <th>{$_('type')}</th>
                     <th>{$_('number')}</th>
-                    <th>{$_('name')}</th>
                     <th>{$_('countryCol')}</th>
                     <th>{$_('colorCol')}</th>
                     <th>{$_('figureCol')}</th>
@@ -890,13 +893,9 @@
                   {#each generatedReportData.stocks as stock, i (stock.id)}
                     <tr>
                       <td class="col-num">{i + 1}</td>
-                      <td
-                        >{reportStockTypeLabel(
-                          stock.type ?? stock.product_type,
-                        )}</td
-                      >
-                      <td>{reportStockModelCell(stock)}</td>
                       <td>{reportStockNameCell(stock)}</td>
+                      <td>{reportStockTypeLabel(stockTypeKey(stock))}</td>
+                      <td>{reportStockModelCell(stock)}</td>
                       <td>{reportStockCountryCell(stock)}</td>
                       <td>{reportStockColorCell(stock)}</td>
                       <td>{reportStockFigureCell(stock)}</td>
@@ -940,7 +939,7 @@
                       >
                       <td>{order.order_quantity}</td>
                       <td
-                        >{formatMoney(soldUnitPriceForReportOrder(
+                        >{formatMoney(order.selling_price ?? soldUnitPriceForReportOrder(
                           order,
                           generatedReportData.stocks,
                         ))}</td

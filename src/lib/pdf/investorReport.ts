@@ -1,4 +1,4 @@
-import { buildStockDescriptor, formatProductTypeLabel } from "$lib/stockLabel";
+import { buildStockDescriptor, formatProductTypeLabel, stockTypeKey } from "$lib/stockLabel";
 import {
   businessFromMerchant,
   createPdfDoc,
@@ -27,6 +27,12 @@ export type ReportMeta = {
     figure?: string | null;
     quantity?: number | string | null;
     selling_price?: number | string | null;
+    product?: {
+      name?: string | null;
+      attributes?: Record<string, unknown> | string | null;
+      product_type?: { name?: string | null } | null;
+    } | null;
+    productTypeByProductType?: { name?: string | null } | null;
   }> | null;
   orders?: Array<{
     id: string;
@@ -63,8 +69,6 @@ export type InvestorReportInput = {
   merchant: PdfMerchantInfo | null;
 };
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 function stockAttributes(raw: unknown): Record<string, unknown> {
   if (typeof raw === "string") {
     try {
@@ -77,12 +81,6 @@ function stockAttributes(raw: unknown): Record<string, unknown> {
     }
   }
   return raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
-}
-
-function stockTypeName(s: NonNullable<ReportMeta["stocks"]>[number]): string {
-  // `product_type` may hold a uuid reference, which is meaningless to a reader.
-  const t = [s.type, s.product_type].map((v) => String(v ?? "").trim()).find((v) => v && !UUID_RE.test(v));
-  return t ?? "";
 }
 
 export async function buildInvestorReportPdf(input: InvestorReportInput) {
@@ -141,10 +139,13 @@ export async function buildInvestorReportPdf(input: InvestorReportInput) {
   const orders = meta.orders ?? [];
   const payments = meta.payments ?? [];
   const stocks = (meta.stocks ?? []).map((s) => {
-    const attributes = stockAttributes(s.attributes);
-    const type = stockTypeName(s);
+    const attributes = { ...stockAttributes(s.product?.attributes), ...stockAttributes(s.attributes) };
+    // `product_type` may hold a uuid reference, which is meaningless to a reader.
+    const type = stockTypeKey({ ...s, attributes });
+    // The Type column is separate, so legacy rows (no product) show only the attribute descriptor.
+    const productName = String(s.product?.name ?? "").trim();
     return {
-      name: buildStockDescriptor({ ...s, type, attributes }),
+      name: productName || buildStockDescriptor({ ...s, type, attributes }),
       type: type ? formatProductTypeLabel(type) : "—",
       quantity: pdfNumber(s.quantity),
       price: s.selling_price,

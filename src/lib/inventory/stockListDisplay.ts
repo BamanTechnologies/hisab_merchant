@@ -1,4 +1,4 @@
-import { formatCoffeeCapacityWithUnit } from '$lib/stockLabel';
+import { buildStockLabel, formatCoffeeCapacityWithUnit } from '$lib/stockLabel';
 import { normalizeProductTypeName, PRODUCT_TYPE_FIELDS } from './parseForm';
 import { resolveBatchProduct } from './groupStock';
 import type { StockBatchRecord } from './types';
@@ -29,6 +29,26 @@ export function batchTypeLabel(batch: StockBatchRecord): string {
 	if (!key) return '—';
 	if (key === 'brake_lining') return 'Brake lining';
 	return key.replaceAll('_', ' ').replace(/\b\w/g, (m) => m.toUpperCase());
+}
+
+/**
+ * Product name column: the linked product's name, else (legacy rows without product_id) a name built
+ * from the stock's type and attributes.
+ */
+export function batchProductName(batch: StockBatchRecord): string {
+	const name = String(batch.product?.name ?? '').trim();
+	if (name) return name;
+	const type = batchTypeKey(batch) || null;
+	return buildStockLabel({
+		type,
+		product_type: type,
+		attributes: batch.attributes,
+		model_number: batch.model_number,
+		country: batch.country,
+		color: batch.color,
+		figure: batch.figure,
+		thickness: batch.thickness,
+	});
 }
 
 /** Identity attributes — from linked product when present, else stock row. */
