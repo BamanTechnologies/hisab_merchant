@@ -427,5 +427,7 @@
   "notificationsEmptySeen": "የታዩ ማሳወቂያዎች የሉም",
   "notificationsMarkSeen": "እንደታየ ምልክት አድርግ",
   "notificationsMarkUnseen": "እንዳልታየ ምልክት አድርግ",
-  "notificationsUpdateFailed": "ማሳወቂያውን ማዘመን አልተሳካም"
+  "notificationsUpdateFailed": "ማሳወቂያውን ማዘመን አልተሳካም",
+  "customerAddedByYou": "እርስዎ ያከሉት",
+  "customerAddedByYouHint": "ይህን ደንበኛ እርስዎ ነዎት ያከሉት"
 }

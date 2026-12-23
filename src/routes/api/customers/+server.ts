@@ -1,7 +1,7 @@
 import type { RequestHandler } from './$types';
 import { getMerchantIdFromRequest } from '$lib/auth';
 import { config, getGraphQLHeaders } from '$lib/config';
-import { fetchMerchantBranchId } from '$lib/merchantBranch.server';
+import { fetchMerchantBranchId, fetchMerchantUserId } from '$lib/merchantBranch.server';
 import { fetchBranchCompanyId } from '$lib/companyInvestors.server';
 import { subscriptionWriteActionBlockedForRequest } from '$lib/subscription/server';
 import type { CustomerSearchResult } from '$lib/customers.server';
@@ -14,6 +14,7 @@ const INSERT_CUSTOMER_MUTATION = `
     $phone_number: String!
     $address: String!
     $preferred_language: String!
+    $created_by: uuid
   ) {
     insert_customers_one(
       object: {
@@ -22,6 +23,7 @@ const INSERT_CUSTOMER_MUTATION = `
         phone_number: $phone_number
         address: $address
         preferred_language: $preferred_language
+        created_by: $created_by
       }
     ) {
       id
@@ -134,6 +136,8 @@ export const POST: RequestHandler = async ({ request }) => {
       phone_number: phone,
       address,
       preferred_language: preferredLanguage,
+      // Who added the customer, so the merchant's list can mark the ones they added.
+      created_by: await fetchMerchantUserId(merchantId),
     });
 
     const created = ins.insert_customers_one;

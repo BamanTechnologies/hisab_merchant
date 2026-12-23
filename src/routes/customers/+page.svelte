@@ -207,7 +207,15 @@
 								/>
 							</td>
 							<td class={mc.td}>{(tablePage - 1) * tablePageSize + i + 1}</td>
-							<td class={mc.td}>{fullName(c)}</td>
+							<td class={mc.td}>
+								{fullName(c)}
+								{#if data.myUserId && c.created_by === data.myUserId}
+									<span
+										class="ml-2 inline-flex items-center rounded-full bg-[#4DA0E6]/10 px-2 py-0.5 text-[11px] font-medium text-[#2f7fc4] dark:bg-[#4DA0E6]/20 dark:text-[#8cc4f0]"
+										title={$_('customerAddedByYouHint')}>{$_('customerAddedByYou')}</span
+									>
+								{/if}
+							</td>
 							<td class={mc.td}>{dash(c.address)}</td>
 							<td class="{mc.td} whitespace-nowrap tabular-nums">{formatRegistered(c.created_at)}</td>
 							<td class={mc.td}>{dash(c.phone_number)}</td>

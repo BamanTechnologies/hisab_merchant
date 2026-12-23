@@ -1,16 +1,15 @@
-import type { Actions, PageServerLoad } from "./$types";
+import type { PageServerLoad } from "./$types";
 import { redirect } from "@sveltejs/kit";
 import { getMerchantIdFromRequest } from "$lib/auth";
 import { config, getGraphQLHeaders } from "$lib/config";
-import { subscriptionWriteActionBlockedForRequest } from "$lib/subscription/server";
 
 /**
- * Product types: the company's catalogue of kinds of product (glass, brake lining, …). Every merchant
- * sees all of their company's types and can add new ones; a merchant renames or deletes only the types
- * they added. Requests run with the admin secret, so ownership is checked here.
+ * Product types: the company's catalogue of kinds of product (glass, brake lining, …). Investors
+ * create, rename and delete them from the investor portal; merchants only see the list here and
+ * pick from it when adding products or receiving stock.
  */
 
-/** These names switch on attribute fields and generated product names; they can't be renamed. */
+/** These names switch on attribute fields and generated product names. */
 const BUILT_IN_TYPES = ["glass", "brake_lining", "brake_pad", "break_pad", "coffee_tools"];
 
 const COMPANY_TYPES_QUERY = `
@@ -52,7 +51,6 @@ type TypeRow = {
   stocks_aggregate: { aggregate: { count: number } };
 };
 
-const cleanName = (raw: FormDataEntryValue | null) => String(raw ?? "").trim().replace(/\s+/g, " ");
 const isBuiltIn = (name: string) => BUILT_IN_TYPES.includes(name.trim().toLowerCase());
 
 export const load: PageServerLoad = async ({ request, parent }) => {
@@ -78,92 +76,4 @@ export const load: PageServerLoad = async ({ request, parent }) => {
   } catch {
     return { merchantId, types: [], loadError: "Product types could not be loaded" };
   }
-};
-
-/** Another type in the company already has this name (case-insensitive). */
-async function nameTaken(merchantId: string, name: string, exceptId?: string) {
-  const data = await gql<{ product_types: { id: string }[] }>(
-    `query SameName($merchantId: uuid!, $name: String!) {
-      product_types(where: {
-        name: { _ilike: $name },
-        merchant: { branchByBranch: { companyByCompany: { branches: { merchants: { id: { _eq: $merchantId } } } } } }
-      }) { id }
-    }`,
-    { merchantId, name },
-  );
-  return data.product_types.some((row) => row.id !== exceptId);
-}
-
-export const actions: Actions = {
-  create: async ({ request }) => {
-    const blocked = await subscriptionWriteActionBlockedForRequest(request);
-    if (blocked) return blocked;
-    const merchantId = getMerchantIdFromRequest(request);
-    if (!merchantId) return { success: false, message: "Authentication required" };
-    const name = cleanName((await request.formData()).get("name"));
-    if (!name) return { success: false, message: "Enter a name for the product type" };
-    if (name.length > 60) return { success: false, message: "Keep the name under 60 characters" };
-    try {
-      if (await nameTaken(merchantId, name)) return { success: false, message: `"${name}" already exists in your company` };
-      await gql(`mutation AddType($object: product_types_insert_input!) { insert_product_types_one(object: $object) { id } }`, {
-        object: { name, merchant_id: merchantId },
-      });
-      return { success: true, message: `Product type "${name}" added` };
-    } catch (err) {
-      return { success: false, message: err instanceof Error ? err.message : "Failed to add product type" };
-    }
-  },
-
-  rename: async ({ request }) => {
-    const blocked = await subscriptionWriteActionBlockedForRequest(request);
-    if (blocked) return blocked;
-    const merchantId = getMerchantIdFromRequest(request);
-    if (!merchantId) return { success: false, message: "Authentication required" };
-    const form = await request.formData();
-    const id = String(form.get("id") ?? "");
-    const name = cleanName(form.get("name"));
-    if (!id || !name) return { success: false, message: "Enter a name for the product type" };
-    try {
-      const current = await gql<{ product_types_by_pk: { name: string; merchant_id: string } | null }>(
-        `query Type($id: uuid!) { product_types_by_pk(id: $id) { name merchant_id } }`,
-        { id },
-      );
-      const row = current.product_types_by_pk;
-      if (!row || row.merchant_id !== merchantId) return { success: false, message: "You can only rename product types you added" };
-      if (isBuiltIn(row.name)) return { success: false, message: "Built-in product types can't be renamed" };
-      if (await nameTaken(merchantId, name, id)) return { success: false, message: `"${name}" already exists in your company` };
-      await gql(`mutation RenameType($id: uuid!, $name: String!) { update_product_types_by_pk(pk_columns: { id: $id }, _set: { name: $name }) { id } }`, {
-        id,
-        name,
-      });
-      return { success: true, message: "Product type renamed" };
-    } catch (err) {
-      return { success: false, message: err instanceof Error ? err.message : "Failed to rename product type" };
-    }
-  },
-
-  delete: async ({ request }) => {
-    const blocked = await subscriptionWriteActionBlockedForRequest(request);
-    if (blocked) return blocked;
-    const merchantId = getMerchantIdFromRequest(request);
-    if (!merchantId) return { success: false, message: "Authentication required" };
-    const id = String((await request.formData()).get("id") ?? "");
-    try {
-      // Only the merchant's own types, and only while nothing uses them (products and stock refer to it).
-      const data = await gql<{ delete_product_types: { affected_rows: number } }>(
-        `mutation DeleteType($id: uuid!, $merchantId: uuid!) {
-          delete_product_types(where: { id: { _eq: $id }, merchant_id: { _eq: $merchantId } }) { affected_rows }
-        }`,
-        { id, merchantId },
-      );
-      if (data.delete_product_types.affected_rows === 0) return { success: false, message: "You can only delete product types you added" };
-      return { success: true, message: "Product type deleted" };
-    } catch (err) {
-      const message = err instanceof Error ? err.message : "";
-      return {
-        success: false,
-        message: /foreign key|violates/i.test(message) ? "This type is used by products or stock, so it can't be deleted" : message || "Failed to delete product type",
-      };
-    }
-  },
 };
