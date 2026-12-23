@@ -114,7 +114,8 @@ export function resolveCatalogProductName(input: {
 	}
 
 	const name = String(input.explicitName ?? '').trim();
-	if (!name) return { name: null, error: 'Product name is required' };
+	// Types without built-in attribute fields have no generated name, so the merchant must enter one.
+	if (!name) return { name: null, error: 'Product name is required for this product type' };
 	return { name, error: null };
 }
 
@@ -182,7 +183,8 @@ export function parseReceiveLines(raw: string): ReceiveLineInput[] {
 			const product_type_name = normalizeProductTypeName(String(rec.product_type_name ?? ''));
 			const explicitName = String(rec.name ?? '').trim();
 			const default_unit = parseUnit(rec.default_unit as string) ?? '';
-			const attributes = (rec.attributes ?? {}) as Record<string, unknown>;
+			// Same cleanup as the product form: blank keys and empty values are dropped, never an error.
+			const attributes = parseAttributes(JSON.stringify(rec.attributes ?? {}));
 			const investors = Array.isArray(rec.investors)
 				? rec.investors.filter((id): id is string => typeof id === 'string' && id.trim() !== '')
 				: [];

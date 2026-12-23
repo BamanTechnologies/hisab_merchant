@@ -1,6 +1,6 @@
 import type { PageServerLoad } from "./$types";
 import { getMerchantIdFromRequest } from "$lib/auth";
-import { fetchMerchantBranchId } from "$lib/merchantBranch.server";
+import { fetchMerchantBranchId, fetchMerchantUserId } from "$lib/merchantBranch.server";
 import { config, getGraphQLHeaders } from "$lib/config";
 
 const FETCH_CUSTOMERS_QUERY = `
@@ -12,6 +12,7 @@ const FETCH_CUSTOMERS_QUERY = `
     phone_number
     address
     created_at
+    created_by
     total_orders: orders_aggregate {
       aggregate {
         count
@@ -64,6 +65,8 @@ export type CustomerListRow = {
   phone_number?: string | null;
   address?: string | null;
   created_at?: string | null;
+  /** The account that added the customer (account.users), when recorded. */
+  created_by?: string | null;
   total_orders?: CustomerAggregateBucket | null;
   total_unpayed_or_partially_Payed_orders?: CustomerAggregateBucket | null;
 };
@@ -150,5 +153,7 @@ export const load: PageServerLoad = async ({ request, parent, url }) => {
     companyId,
     merchantId,
     merchantBranchId,
+    // Rows this account added get a "You added" mark.
+    myUserId: merchantId ? await fetchMerchantUserId(merchantId) : null,
   };
 };

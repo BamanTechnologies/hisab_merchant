@@ -427,5 +427,7 @@
   "notificationsEmptySeen": "No seen notifications",
   "notificationsMarkSeen": "Mark as seen",
   "notificationsMarkUnseen": "Mark as unseen",
-  "notificationsUpdateFailed": "Failed to update notification"
+  "notificationsUpdateFailed": "Failed to update notification",
+  "customerAddedByYou": "You added",
+  "customerAddedByYouHint": "You added this customer"
 }

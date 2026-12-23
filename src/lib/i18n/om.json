@@ -427,5 +427,7 @@
   "notificationsEmptySeen": "Beeksisni argaman hin jiran",
   "notificationsMarkSeen": "Akka argame akeeki",
   "notificationsMarkUnseen": "Akka hin argamne akeeki",
-  "notificationsUpdateFailed": "Beeksisicha haaromsuu hin dandeenye"
+  "notificationsUpdateFailed": "Beeksisicha haaromsuu hin dandeenye",
+  "customerAddedByYou": "Isin dabaltan",
+  "customerAddedByYouHint": "Maamila kana isin dabaltan"
 }
