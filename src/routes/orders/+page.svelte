@@ -29,6 +29,8 @@
     CUSTOMER_LANGUAGE_OPTIONS,
     DEFAULT_CUSTOMER_LANGUAGE,
   } from "$lib/customerLanguages";
+  import WalkInCheckbox from "$lib/components/WalkInCheckbox.svelte";
+  import { _ } from "svelte-i18n";
 
   type CustomerRow = {
     id: string;
@@ -38,6 +40,8 @@
     phone_number?: string | null;
     address?: string | null;
     preferred_language?: string | null;
+    is_walking_customer?: boolean | null;
+    walking_customer_id?: string | null;
   };
 
   type ProductTypeRow = {
@@ -177,6 +181,8 @@
   let newAddress = $state("");
   let newPhone = $state("");
   let newPreferredLanguage = $state<string>(DEFAULT_CUSTOMER_LANGUAGE);
+  let newIsWalkIn = $state(false);
+  let newCameAsWalkIn = $state(false);
   let addCustomerSubmitting = $state(false);
   let addCustomerError = $state("");
 
@@ -305,10 +311,15 @@
     goto(qs ? `?${qs}` : "?", { replaceState: true, keepFocus: true });
   });
 
-  function customerOptionLabel(c: CustomerRow) {
+  /** The branch's walk-in customer (customers here are the branch's), if it has one. */
+  const branchWalkIn = $derived(customers.find((c) => c.is_walking_customer === true) ?? null);
+
+  /** Marks the walk-in customer, so it can be picked for one-off sales. */
+  function customerOptionLabel(c: any): string {
     const name = [c.first_name, c.last_name].filter(Boolean).join(" ").trim();
     const phone = (c.phone ?? c.phone_number)?.trim() ?? "";
-    return phone ? `${name} - ${phone}` : name || c.id;
+    const label = phone ? `${name} - ${phone}` : name || c.id;
+    return c.is_walking_customer ? `${label} · ${$_("walkInCustomer")}` : label;
   }
 
   function resolveProductFactor(product: {
@@ -488,8 +499,18 @@
     newAddress = "";
     newPhone = "";
     newPreferredLanguage = DEFAULT_CUSTOMER_LANGUAGE;
+    newIsWalkIn = false;
+    newCameAsWalkIn = false;
     addCustomerError = "";
     showAddCustomerModal = true;
+  }
+
+  function setNewIsWalkIn(v: boolean) {
+    newIsWalkIn = v;
+    // Prefill the name; drop the prefill again if the option is turned off.
+    const defaultName = $_("walkInCustomerDefaultName");
+    if (v && !newFirstName.trim()) newFirstName = defaultName;
+    else if (!v && newFirstName === defaultName) newFirstName = "";
   }
 
   function closeAddCustomerModal(force?: boolean) {
@@ -508,6 +529,8 @@
       fd.append("address", newAddress);
       fd.append("phone_number", newPhone);
       fd.append("preferred_language", newPreferredLanguage);
+      if (newIsWalkIn) fd.append("is_walking_customer", "true");
+      else if (newCameAsWalkIn) fd.append("came_as_walking_customer", "true");
 
       const response = await fetch("?/createCustomer", {
         method: "POST",
@@ -1109,11 +1132,7 @@
           placeholder="Choose a customer"
           required
           disabled={!data.companyId || createSubmitting}
-          itemLabel={(c: any) => {
-            const name = [c.first_name, c.last_name].filter(Boolean).join(" ").trim();
-            const phone = (c.phone ?? c.phone_number)?.trim() ?? "";
-            return phone ? `${name} - ${phone}` : name || c.id;
-          }}
+          itemLabel={customerOptionLabel}
         />
       </label>
 
@@ -1330,9 +1349,26 @@
       {#if addCustomerError}
         <p class="inline-error">{addCustomerError}</p>
       {/if}
+      <!-- One walk-in customer per branch: offered until the branch has one, then regular
+           customers can be traced back to it. -->
+      {#if !branchWalkIn}
+        <WalkInCheckbox
+          bind:checked={() => newIsWalkIn, setNewIsWalkIn}
+          label={$_("newCustomerIsWalkIn")}
+          hint={$_("newCustomerIsWalkInHint")}
+          disabled={addCustomerSubmitting}
+        />
+      {:else}
+        <WalkInCheckbox
+          bind:checked={newCameAsWalkIn}
+          label={$_("newCustomerCameAsWalkIn")}
+          hint={$_("newCustomerCameAsWalkInHint")}
+          disabled={addCustomerSubmitting}
+        />
+      {/if}
       <div class="grid-compact">
         <label>
-          <span>First name</span>
+          <span>{newIsWalkIn ? "Name" : "First name"}</span>
           <input
             type="text"
             bind:value={newFirstName}
@@ -1341,11 +1377,11 @@
           />
         </label>
         <label>
-          <span>Last name</span>
+          <span>Last name{newIsWalkIn ? " (optional)" : ""}</span>
           <input
             type="text"
             bind:value={newLastName}
-            required
+            required={!newIsWalkIn}
             disabled={addCustomerSubmitting}
           />
         </label>
@@ -1358,11 +1394,11 @@
           />
         </label>
         <label class="full-row">
-          <span>Phone</span>
+          <span>Phone{newIsWalkIn ? " (optional)" : ""}</span>
           <input
             type="tel"
             bind:value={newPhone}
-            required
+            required={!newIsWalkIn}
             disabled={addCustomerSubmitting}
           />
         </label>
@@ -1391,8 +1427,7 @@
         class="primary"
         disabled={addCustomerSubmitting ||
           !newFirstName.trim() ||
-          !newLastName.trim() ||
-          !newPhone.trim()}
+          (!newIsWalkIn && (!newLastName.trim() || !newPhone.trim()))}
         onclick={submitAddCustomer}
       >
         {addCustomerSubmitting ? "Saving…" : "Save"}

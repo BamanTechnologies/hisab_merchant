@@ -8,11 +8,37 @@
   import { paginateSlice } from "$lib/pagination.js";
   import { buildStockLabel } from "$lib/stockLabel";
   import WaightListSection from "$lib/components/WaightListSection.svelte";
+  import WalkInBadge from "$lib/components/WalkInBadge.svelte";
+  import { deserialize } from "$app/forms";
+  import { _ } from "svelte-i18n";
+  import { invalidateAll } from "$app/navigation";
+  import { showToast, toastFromActionResult } from "$lib/toast";
   import type { PageData } from "./$types";
   import type { CustomerDetailOrder } from "./+page.server";
   import { customerLanguageLabel } from "$lib/customerLanguages";
 
   let { data }: { data: PageData } = $props();
+
+  let walkInLinkPending = $state(false);
+
+  /** Links this customer to the branch's walk-in customer, or removes the link. */
+  async function setWalkInLink(link: boolean) {
+    if (walkInLinkPending) return;
+    walkInLinkPending = true;
+    try {
+      const form = new FormData();
+      form.append("link", String(link));
+      const response = await fetch("?/setWalkInLink", { method: "POST", body: form });
+      const result = deserialize(await response.text());
+      const toast = toastFromActionResult(result);
+      if (toast) showToast(toast.message, toast.variant);
+      if (result.type === "success" && (result.data as { success?: boolean } | undefined)?.success) await invalidateAll();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Request failed", "error");
+    } finally {
+      walkInLinkPending = false;
+    }
+  }
   const payments = data.payments as Array<{
     created_at?: string;
     amount: number | string;
@@ -304,7 +330,14 @@
 
 <header class="mb-6 flex flex-wrap items-start justify-between gap-4">
   <div>
-    <h1 class={mc.pageTitle}>{fullName()}</h1>
+    <h1 class={mc.pageTitle}>
+      {fullName()}
+      {#if data.customer.is_walking_customer}
+        <WalkInBadge variant="walkIn" />
+      {:else if data.customer.walking_customer_id}
+        <WalkInBadge variant="wasWalkIn" />
+      {/if}
+    </h1>
     {#if data.customer.phone_number}
       <p class={mc.pageSubtitle}>{data.customer.phone_number}</p>
     {/if}
@@ -319,6 +352,26 @@
     Send SMS message
   </button>
 </header>
+
+{#if !data.customer.is_walking_customer && (data.branchWalkIn || data.customer.walking_customer_id)}
+  <!-- Optional: a regular customer who first came in as a walk-in, traced back to the branch's walk-in customer. -->
+  <section class="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-[5px] border border-[#e6eaed] bg-white p-4 dark:border-white/10 dark:bg-[#0f172a]">
+    <div>
+      <p class="text-sm font-medium text-gray-900 dark:text-gray-100">
+        {data.customer.walking_customer_id ? $_("customerLinkedToWalkIn") : $_("newCustomerCameAsWalkIn")}
+      </p>
+      <p class="text-xs text-gray-500 dark:text-gray-400">{$_("newCustomerCameAsWalkInHint")}</p>
+    </div>
+    <button
+      type="button"
+      class={mc.primaryBtn}
+      disabled={walkInLinkPending}
+      onclick={() => setWalkInLink(!data.customer.walking_customer_id)}
+    >
+      {data.customer.walking_customer_id ? $_("customerUnlinkWalkIn") : $_("customerLinkWalkIn")}
+    </button>
+  </section>
+{/if}
 
 <section class={mc.summaryGrid} aria-label="Customer summary">
   <SummaryMetricCard

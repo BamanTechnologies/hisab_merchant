@@ -429,5 +429,7 @@
   "notificationsMarkUnseen": "እንዳልታየ ምልክት አድርግ",
   "notificationsUpdateFailed": "ማሳወቂያውን ማዘመን አልተሳካም",
   "customerAddedByYou": "እርስዎ ያከሉት",
-  "customerAddedByYouHint": "ይህን ደንበኛ እርስዎ ነዎት ያከሉት"
+  "customerAddedByYouHint": "ይህን ደንበኛ እርስዎ ነዎት ያከሉት",
+  "customerLinkWalkIn": "ከአላፊ ደንበኛ ጋር አገናኝ",
+  "customerUnlinkWalkIn": "ግንኙነቱን አስወግድ"
 }

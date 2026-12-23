@@ -16,7 +16,11 @@ import { subscriptionWriteActionBlockedForRequest } from "$lib/subscription/serv
 import { resolveUniqueBatchNumber } from "$lib/inventory/batchNumber";
 import { resolveReceiveExpiryDate } from "$lib/inventory/companyStockFields";
 import { normalizeProductTypeName } from "$lib/inventory/parseForm";
-import { setStockSoftDeleted } from "$lib/inventory/products.server";
+import { searchProducts, setStockSoftDeleted } from "$lib/inventory/products.server";
+import {
+  MERCHANTS_MANAGE_PRODUCTS,
+  PRODUCTS_MANAGED_BY_INVESTORS_MESSAGE,
+} from "$lib/inventory/productAccess";
 import { dedupeByName } from "$lib/inventory/productTypes.server";
 
 const FETCH_COMPANY_NAME_QUERY = `
@@ -369,6 +373,7 @@ export const load: PageServerLoad = async ({ request, parent, url }) => {
     branches,
     companyName,
     existingBatchNumbers,
+    receivableProducts,
   ] = await Promise.all([
     fetchStocksList(
       merchantBranchId,
@@ -386,6 +391,10 @@ export const load: PageServerLoad = async ({ request, parent, url }) => {
     fetchBranchesForCompany(companyId),
     fetchCompanyName(companyId),
     fetchCompanyBatchNumbers(companyId),
+    // Same products the receive modal can pick, to hint when there are none yet.
+    companyId && merchantBranchId
+      ? searchProducts(companyId, "", { limit: 1, branchId: merchantBranchId })
+      : Promise.resolve([]),
   ]);
 
   const typeById = new Map<string, { id: string; name?: string | null }>();
@@ -418,6 +427,7 @@ export const load: PageServerLoad = async ({ request, parent, url }) => {
     companyId,
     companyName,
     existingBatchNumbers,
+    hasReceivableProducts: receivableProducts.length > 0,
   };
 };
 
@@ -466,6 +476,11 @@ export const actions: Actions = {
         success: false,
         message: e instanceof Error ? e.message : "Invalid receive lines",
       };
+    }
+
+    // Products are created by the investors; merchants receive stock for existing products only.
+    if (!MERCHANTS_MANAGE_PRODUCTS && lines.some((line) => line.mode === "new")) {
+      return { success: false, message: PRODUCTS_MANAGED_BY_INVESTORS_MESSAGE };
     }
 
     const receiveTypeKeys: string[] = [];
