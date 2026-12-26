@@ -24,6 +24,11 @@ import { buildStockLabel } from "$lib/stockLabel";
 import { subscriptionWriteActionBlockedForRequest } from "$lib/subscription/server";
 import { setOrderSoftDeleted } from "$lib/inventory/orders.server";
 import { normalizeCustomerLanguage } from "$lib/customerLanguages";
+import {
+  insertBranchCustomer,
+  prepareNewCustomer,
+  walkingCustomerErrorMessage,
+} from "$lib/customers.server";
 
 const FETCH_BRANCH_BY_PK_QUERY = `
   query OrdersBranchByPk($id: uuid!) {
@@ -59,6 +64,8 @@ const FETCH_CUSTOMERS_BY_IDS_QUERY = `
       last_name
       phone_number
       address
+      is_walking_customer
+      walking_customer_id
     }
   }
 `;
@@ -322,47 +329,6 @@ const CREATE_ORDER_MUTATION = `
   }
 `;
 
-const INSERT_CUSTOMER_MUTATION = `
-  mutation InsertCustomer(
-    $first_name: String!
-    $last_name: String!
-    $phone_number: String!
-    $address: String!
-    $preferred_language: String!
-    $created_by: uuid
-  ) {
-    insert_customers_one(
-      object: {
-        first_name: $first_name
-        last_name: $last_name
-        phone_number: $phone_number
-        address: $address
-        preferred_language: $preferred_language
-        created_by: $created_by
-      }
-    ) {
-      id
-      first_name
-      last_name
-      phone_number
-      address
-      preferred_language
-    }
-  }
-`;
-
-const INSERT_COMPANY_CUSTOMER_MUTATION = `
-  mutation LinkCompanyCustomer($company: uuid!, $customer: uuid!, $branch: uuid!) {
-    insert_company_customer(
-      objects: { company: $company, customer: $customer, branch: $branch }
-    ) {
-      returning {
-        id
-      }
-    }
-  }
-`;
-
 async function gql<T>(
   query: string,
   variables?: Record<string, unknown>,
@@ -406,6 +372,9 @@ type CustomerRecord = {
   preferred_language?: string | null;
   /** Alias for UI that still expects `phone_number` */
   phone_number?: string | null;
+  /** The branch's walk-in customer (one per branch), for one-off sales. */
+  is_walking_customer?: boolean | null;
+  walking_customer_id?: string | null;
 };
 
 function normalizeCustomer(c: CustomerRecord): CustomerRecord {
@@ -1335,22 +1304,6 @@ export const actions: Actions = {
     }
 
     const formData = await request.formData();
-    const first_name = String(formData.get("first_name") ?? "").trim();
-    const last_name = String(formData.get("last_name") ?? "").trim();
-    const address = String(formData.get("address") ?? "").trim();
-    const phone = String(formData.get("phone_number") ?? "").trim();
-    const preferredLanguage = normalizeCustomerLanguage(
-      formData.get("preferred_language"),
-    );
-
-    if (!first_name || !last_name) {
-      return { success: false, message: "First and last name are required" };
-    }
-
-    if (!phone) {
-      return { success: false, message: "Phone is required" };
-    }
-
     const merchantBranchId = await fetchMerchantBranchId(userId);
     const customerCtx = await fetchCustomersByMerchant(
       userId,
@@ -1375,29 +1328,30 @@ export const actions: Actions = {
       };
     }
 
-    try {
-      const ins = await gql<{
-        insert_customers_one: CustomerRecord | null;
-      }>(INSERT_CUSTOMER_MUTATION, {
-        first_name,
-        last_name,
-        phone_number: phone,
-        address: address || "",
-        preferred_language: preferredLanguage,
-        // Who added the customer, so the merchant's list can mark the ones they added.
-        created_by: await fetchMerchantUserId(userId),
-      });
+    const prepared = await prepareNewCustomer(merchantBranchId, {
+      firstName: String(formData.get("first_name") ?? "").trim(),
+      lastName: String(formData.get("last_name") ?? "").trim(),
+      address: String(formData.get("address") ?? "").trim(),
+      phone: String(formData.get("phone_number") ?? "").trim(),
+      preferredLanguage: normalizeCustomerLanguage(
+        formData.get("preferred_language"),
+      ),
+      isWalkingCustomer: formData.get("is_walking_customer") === "true",
+      cameAsWalkingCustomer: formData.get("came_as_walking_customer") === "true",
+    });
+    if ("error" in prepared) {
+      return { success: false, message: prepared.error };
+    }
 
-      const created = ins.insert_customers_one;
+    try {
+      const created = await insertBranchCustomer(prepared.input, {
+        companyId,
+        branchId: merchantBranchId,
+        createdBy: await fetchMerchantUserId(userId),
+      });
       if (!created?.id) {
         return { success: false, message: "Customer was not created" };
       }
-
-      await gql(INSERT_COMPANY_CUSTOMER_MUTATION, {
-        company: companyId,
-        customer: created.id,
-        branch: merchantBranchId,
-      });
 
       const customer = normalizeCustomer(created);
 
@@ -1407,6 +1361,8 @@ export const actions: Actions = {
         customer,
       };
     } catch (err) {
+      const walkInError = walkingCustomerErrorMessage(err);
+      if (walkInError) return { success: false, message: walkInError };
       return {
         success: false,
         message: `Failed to add customer: ${err instanceof Error ? err.message : "Unknown error"}`,

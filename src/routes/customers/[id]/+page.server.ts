@@ -1,4 +1,4 @@
-import type { PageServerLoad } from './$types';
+import type { Actions, PageServerLoad } from './$types';
 import { error } from '@sveltejs/kit';
 import { getMerchantIdFromRequest } from '$lib/auth';
 import { fetchMerchantBranchId } from '$lib/merchantBranch.server';
@@ -6,6 +6,8 @@ import { fetchBranchCompanyId } from '$lib/companyInvestors.server';
 import { fetchCustomerLatestBalance } from '$lib/customerTransactions.server';
 import { config, getGraphQLHeaders } from '$lib/config';
 import { buildStockLabel } from '$lib/stockLabel';
+import { fetchBranchWalkingCustomer, walkingCustomerErrorMessage } from '$lib/customers.server';
+import { subscriptionWriteActionBlockedForRequest } from '$lib/subscription/server';
 
 const VERIFY_COMPANY_CUSTOMER_JUNCTION_QUERY = `
   query CustomerDetailVerifyJunction($companyId: uuid!, $customerId: uuid!, $branchId: uuid!) {
@@ -34,6 +36,8 @@ const FETCH_CUSTOMER_BY_PK_QUERY = `
       address
       preferred_language
       created_at
+      is_walking_customer
+      walking_customer_id
     }
   }
 `;
@@ -597,6 +601,8 @@ export const load: PageServerLoad = async ({ params, request, parent }) => {
       address: c.address != null ? String(c.address) : null,
       preferred_language: c.preferred_language != null ? String(c.preferred_language) : null,
       created_at: c.created_at != null ? String(c.created_at) : null,
+      is_walking_customer: c.is_walking_customer === true,
+      walking_customer_id: c.walking_customer_id != null ? String(c.walking_customer_id) : null,
     },
     orders,
     payments,
@@ -606,5 +612,58 @@ export const load: PageServerLoad = async ({ params, request, parent }) => {
     merchantId,
     companyId,
     merchantBranchId,
+    // A regular customer can be linked to the branch's walk-in customer (they first came in as one).
+    branchWalkIn:
+      c.is_walking_customer !== true && merchantBranchId
+        ? await fetchBranchWalkingCustomer(merchantBranchId).catch(() => null)
+        : null,
   };
+};
+
+const SET_WALKING_CUSTOMER_MUTATION = `
+  mutation SetWalkingCustomer($id: uuid!, $walkingCustomerId: uuid) {
+    update_customers_by_pk(pk_columns: { id: $id }, _set: { walking_customer_id: $walkingCustomerId }) {
+      id
+    }
+  }
+`;
+
+export const actions: Actions = {
+  /** Links a regular customer to the branch's walk-in customer, or (link=false) removes the link. */
+  setWalkInLink: async ({ params, request }) => {
+    const blocked = await subscriptionWriteActionBlockedForRequest(request);
+    if (blocked) return blocked;
+
+    const merchantId = getMerchantIdFromRequest(request);
+    if (!merchantId) return { success: false, message: 'Authentication required' };
+
+    const merchantBranchId = await fetchMerchantBranchId(merchantId);
+    const companyId = merchantBranchId ? await fetchBranchCompanyId(merchantBranchId) : null;
+    if (!merchantBranchId || !companyId) {
+      return { success: false, message: 'You must be assigned to a branch' };
+    }
+    // Only the branch's own customers, and the walk-in id comes from the branch, never the client.
+    if (!(await verifyCustomerInCompany(companyId, params.id, merchantBranchId))) {
+      return { success: false, message: 'Customer not found' };
+    }
+
+    const link = (await request.formData()).get('link') === 'true';
+    let walkingCustomerId: string | null = null;
+    if (link) {
+      const walkIn = await fetchBranchWalkingCustomer(merchantBranchId);
+      if (!walkIn) return { success: false, message: 'Your branch has no walk-in customer yet' };
+      if (walkIn.id === params.id) return { success: false, message: "The walk-in customer can't be linked to itself" };
+      walkingCustomerId = walkIn.id;
+    }
+
+    try {
+      await gql(SET_WALKING_CUSTOMER_MUTATION, { id: params.id, walkingCustomerId });
+      return {
+        success: true,
+        message: link ? 'Linked to the walk-in customer' : 'Walk-in link removed',
+      };
+    } catch (err) {
+      return { success: false, message: walkingCustomerErrorMessage(err) ?? 'Could not update the customer' };
+    }
+  },
 };

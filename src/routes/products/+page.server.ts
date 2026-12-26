@@ -21,6 +21,10 @@ import {
 } from "$lib/inventory/parseForm";
 import { subscriptionWriteActionBlockedForRequest } from "$lib/subscription/server";
 import { setProductSoftDeleted } from "$lib/inventory/products.server";
+import {
+  MERCHANTS_MANAGE_PRODUCTS,
+  PRODUCTS_MANAGED_BY_INVESTORS_MESSAGE,
+} from "$lib/inventory/productAccess";
 import { dedupeByName } from "$lib/inventory/productTypes.server";
 
 const FETCH_PRODUCTS_QUERY = `
@@ -247,6 +251,9 @@ export const load: PageServerLoad = async ({ request, parent, url }) => {
 
 export const actions: Actions = {
   createProduct: async ({ request }) => {
+    if (!MERCHANTS_MANAGE_PRODUCTS) {
+      return { success: false, message: PRODUCTS_MANAGED_BY_INVESTORS_MESSAGE };
+    }
     const blocked = await subscriptionWriteActionBlockedForRequest(request);
     if (blocked) return blocked;
 
@@ -327,6 +334,9 @@ export const actions: Actions = {
   },
 
   updateProduct: async ({ request }) => {
+    if (!MERCHANTS_MANAGE_PRODUCTS) {
+      return { success: false, message: PRODUCTS_MANAGED_BY_INVESTORS_MESSAGE };
+    }
     const blocked = await subscriptionWriteActionBlockedForRequest(request);
     if (blocked) return blocked;
 
@@ -404,6 +414,9 @@ export const actions: Actions = {
   },
 
   deleteProduct: async ({ request }) => {
+    if (!MERCHANTS_MANAGE_PRODUCTS) {
+      return { success: false, message: PRODUCTS_MANAGED_BY_INVESTORS_MESSAGE };
+    }
     const blocked = await subscriptionWriteActionBlockedForRequest(request);
     if (blocked) return blocked;
 
@@ -429,6 +442,9 @@ export const actions: Actions = {
   },
 
   restoreProduct: async ({ request }) => {
+    if (!MERCHANTS_MANAGE_PRODUCTS) {
+      return { success: false, message: PRODUCTS_MANAGED_BY_INVESTORS_MESSAGE };
+    }
     const blocked = await subscriptionWriteActionBlockedForRequest(request);
     if (blocked) return blocked;
 

@@ -12,6 +12,7 @@
   import { SUBSCRIPTION_BLOCKED_MESSAGE, subscriptionBlocksMutations } from "$lib/subscription/client";
   import type { StockMovementRecord } from "$lib/inventory/types";
   import type { PageData } from "./$types";
+  import { MERCHANTS_MANAGE_PRODUCTS } from "$lib/inventory/productAccess";
 
   type StockBatch = {
     id: string;
@@ -268,7 +269,7 @@
     <h1 class={mc.pageTitle}>{product.displayName || product.name}</h1>
     <p class={mc.pageSubtitle}>{typeDisplay(typeFromProduct())}</p>
   </div>
-  {#if isArchived}
+  {#if isArchived && MERCHANTS_MANAGE_PRODUCTS}
     <div class="flex flex-wrap gap-2">
       <button
         type="button"
@@ -294,7 +295,7 @@
     <ArchiveRestore size={16} strokeWidth={2} class="shrink-0 text-rose-700 dark:text-rose-400" />
     <span class="text-sm font-semibold text-rose-700 dark:text-rose-400">
       This product is archived and hidden from active views. Add Waitlist and
-      related actions are disabled until you restore it.
+      related actions are disabled{MERCHANTS_MANAGE_PRODUCTS ? " until you restore it" : ""}.
     </span>
   </div>
 {/if}
