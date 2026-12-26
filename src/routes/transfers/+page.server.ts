@@ -368,6 +368,7 @@ export const load: PageServerLoad = async ({ request, url, parent }) => {
     return {
       transfers: [],
       totalCount: 0,
+      hasOldTransfers: false,
       branches: [],
       merchants: [],
       merchantId: null,
@@ -408,7 +409,7 @@ export const load: PageServerLoad = async ({ request, url, parent }) => {
   const order = [{ created_at: "desc" }, { id: "desc" }];
 
   try {
-    const [transferData, merchantData] = await Promise.all([
+    const [transferData, merchantData, anyOldTransfers] = await Promise.all([
       gqlRequest<{
         transfers: TransferRow[];
         total_transfers: { aggregate: { count: number } };
@@ -419,6 +420,14 @@ export const load: PageServerLoad = async ({ request, url, parent }) => {
         offset,
       }),
       gqlRequest<{ merchant: MerchantRow[] }>(FETCH_MERCHANTS_QUERY),
+      // Whether the merchant has any old (pre stock-transfer) transfers at all, ignoring the filters:
+      // newer companies have none, and the page leaves that section out.
+      gqlRequest<{ total_transfers: { aggregate: { count: number } } }>(FETCH_TRANSFERS_FOR_MERCHANT_QUERY, {
+        filter: conditions[0],
+        order,
+        limit: 0,
+        offset: 0,
+      }),
     ]);
 
     const transfers = transferData.transfers ?? [];
@@ -484,6 +493,7 @@ export const load: PageServerLoad = async ({ request, url, parent }) => {
     return {
       transfers: transfersEnriched,
       totalCount,
+      hasOldTransfers: (anyOldTransfers.total_transfers?.aggregate?.count ?? 0) > 0,
       branches,
       merchants: merchantData.merchant ?? [],
       merchantId,
@@ -503,6 +513,7 @@ export const load: PageServerLoad = async ({ request, url, parent }) => {
     return {
       transfers: [],
       totalCount: 0,
+      hasOldTransfers: false,
       branches: [],
       merchants: [],
       merchantId,

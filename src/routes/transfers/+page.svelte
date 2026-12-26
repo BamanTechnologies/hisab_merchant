@@ -675,6 +675,8 @@
 </section>
 
 
+<!-- Transfers from before stock transfers: only companies that used the old flow have any. -->
+{#if data.hasOldTransfers}
 <section class={mc.pageHeader}>
 	<div class="mt-5">
 		<h1 class={mc.pageTitle}>{$_('pageTransfersTitleOld')}</h1>
@@ -742,6 +744,7 @@
     total={totalCount}
   />
 </section>
+{/if}
 
 
 {#if showFifoModal}

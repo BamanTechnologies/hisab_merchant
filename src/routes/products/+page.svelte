@@ -9,6 +9,8 @@
   import TablePagination from "$lib/components/TablePagination.svelte";
   import TableSearchInput from "$lib/components/TableSearchInput.svelte";
   import { mc } from "$lib/merchant-styles.js";
+  import { MERCHANTS_MANAGE_PRODUCTS } from "$lib/inventory/productAccess";
+  import { _ } from "svelte-i18n";
 
   import {
     SUBSCRIPTION_BLOCKED_MESSAGE,
@@ -72,6 +74,8 @@
   let actionError = $state("");
 
   const subscriptionLocked = $derived($subscriptionBlocksMutations);
+  /** The Actions column is shown only while merchants manage products. */
+  const tableCols = MERCHANTS_MANAGE_PRODUCTS ? 7 : 6;
   const investors = data.investors as Investor[];
   const productTypes = (data.productTypes ?? []) as ProductType[];
   const PRODUCT_TYPE_FIELDS = (data.productTypeFields ?? {}) as Record<
@@ -485,9 +489,15 @@
     <p class={mc.pageSubtitle}>
       Company product catalog. Click a row to view stock movements.
     </p>
+    {#if !MERCHANTS_MANAGE_PRODUCTS}
+      <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
+        {$_("productsManagedByInvestors")}
+      </p>
+    {/if}
   </div>
   <div class="flex items-center gap-2">
   <a href="/products/types" class={mc.tableBtn}>Product types</a>
+  {#if MERCHANTS_MANAGE_PRODUCTS}
   <button
     type="button"
     class={mc.primaryBtn}
@@ -497,6 +507,7 @@
   >
     Create Product
   </button>
+  {/if}
   </div>
 </section>
 
@@ -929,12 +940,14 @@
           <th class={mc.th}>Unit</th>
           <th class={mc.th}>Status</th>
           <th class={mc.thCenter}>Stock</th>
-          <th class={mc.thCenter}>Actions</th>
+          {#if MERCHANTS_MANAGE_PRODUCTS}
+            <th class={mc.thCenter}>Actions</th>
+          {/if}
         </tr>
       </thead>
       <tbody>
         {#if navigating.to}
-          <TableLoading rows={1} cols={7} />
+          <TableLoading rows={1} cols={tableCols} />
         {:else}
           {#each products as p, i}
             <tr
@@ -973,6 +986,7 @@
                   </span>
                 {/if}
               </td>
+              {#if MERCHANTS_MANAGE_PRODUCTS}
               <td class={mc.tdCenter}>
                 <div class="flex items-center justify-center gap-2">
                   {#if activeTab === "active"}
@@ -1016,17 +1030,20 @@
                   {/if}
                 </div>
               </td>
+              {/if}
             </tr>
           {/each}
           {#if products.length === 0}
             <tr>
-              <td colspan="7" class={mc.emptyCell}>
+              <td colspan={tableCols} class={mc.emptyCell}>
                 {#if searchQuery.trim()}
                   No products match your search.
                 {:else if activeTab === "archived"}
                   No archived products.
-                {:else}
+                {:else if MERCHANTS_MANAGE_PRODUCTS}
                   No products found. Create your first product to get started.
+                {:else}
+                  No products found. Ask your investor to add products first.
                 {/if}
               </td>
             </tr>

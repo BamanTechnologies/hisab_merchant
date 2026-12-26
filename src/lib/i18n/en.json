@@ -429,5 +429,19 @@
   "notificationsMarkUnseen": "Mark as unseen",
   "notificationsUpdateFailed": "Failed to update notification",
   "customerAddedByYou": "You added",
-  "customerAddedByYouHint": "You added this customer"
+  "customerAddedByYouHint": "You added this customer",
+  "walkInCustomer": "Walk-in",
+  "walkInCustomerHint": "This branch's walk-in customer: stands for everyone who buys once and may not come back",
+  "wasWalkInCustomer": "Was a walk-in",
+  "wasWalkInCustomerHint": "First came in as a walk-in customer",
+  "walkInCustomerDefaultName": "Walk-in",
+  "newCustomerIsWalkIn": "Walk-in customer",
+  "newCustomerIsWalkInHint": "One customer for everyone who buys once and may not come back. Only a name is needed.",
+  "newCustomerCameAsWalkIn": "Came in as a walk-in before",
+  "newCustomerCameAsWalkInHint": "Links this customer to the branch's walk-in customer so their history can be traced back.",
+  "productsManagedByInvestors": "Products are managed by your investors. You can view them and receive stock.",
+  "receiveNoProductsHint": "There are no products to pick yet. Ask your investor to add products first.",
+  "customerLinkedToWalkIn": "Linked to the branch's walk-in customer",
+  "customerLinkWalkIn": "Link to walk-in",
+  "customerUnlinkWalkIn": "Remove link"
 }

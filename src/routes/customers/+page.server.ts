@@ -13,6 +13,8 @@ const FETCH_CUSTOMERS_QUERY = `
     address
     created_at
     created_by
+    is_walking_customer
+    walking_customer_id
     total_orders: orders_aggregate {
       aggregate {
         count
@@ -67,6 +69,10 @@ export type CustomerListRow = {
   created_at?: string | null;
   /** The account that added the customer (account.users), when recorded. */
   created_by?: string | null;
+  /** The branch's walk-in customer: stands for everyone who buys once. */
+  is_walking_customer?: boolean | null;
+  /** Set when the customer first came in as the branch's walk-in customer. */
+  walking_customer_id?: string | null;
   total_orders?: CustomerAggregateBucket | null;
   total_unpayed_or_partially_Payed_orders?: CustomerAggregateBucket | null;
 };

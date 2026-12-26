@@ -6,6 +6,7 @@
 	import TableLoading from "$lib/components/TableLoading.svelte";
 	import TablePagination from "$lib/components/TablePagination.svelte";
 	import TableSearchInput from "$lib/components/TableSearchInput.svelte";
+	import WalkInBadge from "$lib/components/WalkInBadge.svelte";
 	import { mc, customerStatusChipClass } from "$lib/merchant-styles.js";
 	import type { PageData } from "./$types";
 	import type { CustomerListRow } from "./+page.server";
@@ -214,6 +215,11 @@
 										class="ml-2 inline-flex items-center rounded-full bg-[#4DA0E6]/10 px-2 py-0.5 text-[11px] font-medium text-[#2f7fc4] dark:bg-[#4DA0E6]/20 dark:text-[#8cc4f0]"
 										title={$_('customerAddedByYouHint')}>{$_('customerAddedByYou')}</span
 									>
+								{/if}
+								{#if c.is_walking_customer}
+									<WalkInBadge variant="walkIn" />
+								{:else if c.walking_customer_id}
+									<WalkInBadge variant="wasWalkIn" />
 								{/if}
 							</td>
 							<td class={mc.td}>{dash(c.address)}</td>

@@ -6,6 +6,10 @@ import { fetchBranchCompanyId } from '$lib/companyInvestors.server';
 import { config, getGraphQLHeaders } from '$lib/config';
 import { buildProductLabel } from '$lib/inventory/productLabel';
 import { setProductSoftDeleted } from '$lib/inventory/products.server';
+import {
+	MERCHANTS_MANAGE_PRODUCTS,
+	PRODUCTS_MANAGED_BY_INVESTORS_MESSAGE,
+} from '$lib/inventory/productAccess';
 import { subscriptionWriteActionBlockedForRequest } from '$lib/subscription/server';
 
 const FETCH_PRODUCT_DETAIL_QUERY = `
@@ -147,6 +151,9 @@ export const load: PageServerLoad = async ({ params, request, parent }) => {
 
 export const actions: Actions = {
 	restoreProduct: async ({ request }) => {
+		if (!MERCHANTS_MANAGE_PRODUCTS) {
+			return { success: false, message: PRODUCTS_MANAGED_BY_INVESTORS_MESSAGE };
+		}
 		const blocked = await subscriptionWriteActionBlockedForRequest(request);
 		if (blocked) return blocked;
 
