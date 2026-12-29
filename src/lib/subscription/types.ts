@@ -35,6 +35,8 @@ export type SubscriptionSnapshot = {
 };
 
 export type SubscriptionLoadResult = {
+	/** False when the deployment is sold (LICENSE_MODE=sold): nothing is gated on a subscription. */
+	enabled: boolean;
 	subscription: CompanySubscription | null;
 	hasActiveSubscription: boolean | null;
 	error: string | null;

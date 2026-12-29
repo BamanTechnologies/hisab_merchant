@@ -1,4 +1,6 @@
+import { building } from '$app/environment';
 import { env } from '$env/dynamic/private';
+import { parseLicenseMode } from './licenseMode';
 
 // Validate required environment variables
 const requiredEnvVars = {
@@ -11,7 +13,8 @@ const missingVars = Object.entries(requiredEnvVars)
   .filter(([_, value]) => !value)
   .map(([key]) => key);
 
-if (missingVars.length > 0) {
+// The build imports server modules with no env set; values are checked again when the server starts.
+if (missingVars.length > 0 && !building) {
   throw new Error(
     `Missing required environment variables: ${missingVars.join(', ')}\n` +
     'Please set these variables in your .env file or deployment environment.'
@@ -24,7 +27,10 @@ export const config = {
     endpoint: requiredEnvVars.GRAPHQL_ENDPOINT!,
     adminSecret: requiredEnvVars.HASURA_ADMIN_SECRET!,
   },
+  licenseMode: parseLicenseMode(env.LICENSE_MODE),
 } as const;
+
+export const subscriptionsEnabled = config.licenseMode === 'subscription';
 
 // GraphQL headers helper
 export const getGraphQLHeaders = () => {

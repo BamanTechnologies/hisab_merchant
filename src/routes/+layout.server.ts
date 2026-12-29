@@ -1,6 +1,7 @@
 import type { LayoutServerLoad } from './$types';
 import { getMerchantIdFromRequest } from '$lib/auth';
 import { fetchMerchantAppContext } from '$lib/merchantContext.server';
+import { subscriptionsEnabled } from '$lib/config';
 import { fetchCompanySubscription } from '$lib/subscription/server';
 
 /**
@@ -16,6 +17,7 @@ export const load: LayoutServerLoad = async ({ request }) => {
     return {
       merchantContext: null,
       subscriptionLoad: {
+        enabled: subscriptionsEnabled,
         subscription: null,
         hasActiveSubscription: null,
         error: null,
