@@ -1,0 +1,14 @@
+# Secrets come from env vars at runtime, never from the build context
+.env
+.env.*
+!.env.example
+
+node_modules
+.pnpm-store
+.svelte-kit
+build
+.git
+.github
+.DS_Store
+Dockerfile
+.dockerignore

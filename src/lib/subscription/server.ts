@@ -1,4 +1,4 @@
-import { config, getGraphQLHeaders } from "$lib/config";
+import { config, getGraphQLHeaders, subscriptionsEnabled } from "$lib/config";
 import { getMerchantIdFromRequest } from "$lib/auth";
 import { fetchMerchantAppContext } from "$lib/merchantContext.server";
 import { SUBSCRIPTION_BLOCKED_MESSAGE } from "./status";
@@ -56,8 +56,19 @@ async function gql<T>(
 export async function fetchCompanySubscription(
   companyId: string | null | undefined,
 ): Promise<SubscriptionLoadResult> {
+  if (!subscriptionsEnabled) {
+    return {
+      enabled: false,
+      subscription: null,
+      hasActiveSubscription: null,
+      error: null,
+      loaded: true,
+    };
+  }
+
   if (!companyId) {
     return {
+      enabled: true,
       subscription: null,
       hasActiveSubscription: null,
       error: null,
@@ -72,6 +83,7 @@ export async function fetchCompanySubscription(
     }>(GET_COMPANY_SUBSCRIPTION_QUERY, { companyId });
 
     return {
+      enabled: true,
       subscription: data.subscriptions?.[0] ?? null,
       hasActiveSubscription:
         data.companies_by_pk?.has_active_subscription ?? null,
@@ -80,6 +92,7 @@ export async function fetchCompanySubscription(
     };
   } catch (error) {
     return {
+      enabled: true,
       subscription: null,
       hasActiveSubscription: null,
       error:
@@ -99,7 +112,7 @@ function subscriptionActionBlockedResult(): {
 function subscriptionWriteActionBlocked(
   load: SubscriptionLoadResult,
 ): { success: false; message: string } | null {
-  if (!load.loaded || load.error) return null;
+  if (!load.enabled || !load.loaded || load.error) return null;
   if (load.subscription && load.hasActiveSubscription !== false) return null;
   return subscriptionActionBlockedResult();
 }
@@ -108,8 +121,9 @@ async function fetchSubscriptionLoadForRequest(
   request: Request,
 ): Promise<SubscriptionLoadResult> {
   const merchantId = getMerchantIdFromRequest(request);
-  if (!merchantId) {
+  if (!subscriptionsEnabled || !merchantId) {
     return {
+      enabled: subscriptionsEnabled,
       subscription: null,
       hasActiveSubscription: null,
       error: null,
